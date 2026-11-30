@@ -76,6 +76,16 @@ def test_malformed_signature_headers(header: str | None) -> None:
         verify_webhook_signature(b"{}", header, "test")
 
 
+def test_rejects_removed_task_status() -> None:
+    name = "task.updated"
+    data = {"task": {**_TASK, "status": -1}}
+    body = json.dumps({**_EVENTS["envelope"], "event": name, "data": data}).encode()
+
+    event = parse_webhook_event(body, _signed_headers(body, name), "test")
+    with pytest.raises(InvalidWebhookPayloadError):
+        _ = event.task
+
+
 def test_empty_secret_is_rejected() -> None:
     body = b"{}"
     with pytest.raises(InvalidWebhookSignatureError, match="does not match"):
@@ -104,6 +114,7 @@ def test_parse_events(name: str) -> None:
     if data.get("task") == _TASK:
         assert isinstance(event.task, TaskDetail)
         assert event.task.id == _TASK["id"]
+        assert event.task.is_delayed is True
         assert [user.id for user in event.task.assignees or []] == [user["id"] for user in _TASK["assignees"]]
         assert "assigned_to" not in event.task.model_dump()
     else:

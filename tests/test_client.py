@@ -48,16 +48,22 @@ class TestRequests:
         api = MockApi().push(MockApi.json([]))
         mopux = Mopux("https://acme.test", lambda: "from-vault", http_client=api.client())
 
-        mopux.tasks.my(search="web", project_ids=[3, 4])
+        mopux.tasks.my(search="web", project_ids=[3, 4], statuses=["delayed"])
 
         request = api.assert_sent("GET", "tasks/my")
         assert request.headers["authorization"] == "Bearer from-vault"
-        assert unquote(request.url.query.decode()) == "search=web&params[projects][]=3&params[projects][]=4"
+        assert (
+            unquote(request.url.query.decode())
+            == "search=web&params[projects][]=3&params[projects][]=4&params[status][]=delayed"
+        )
 
     def test_booleans_as_one_and_zero(self) -> None:
         api = MockApi().push(MockApi.json({"id": 12, "task_groups": []}))
-        client(api).projects.board(12, statuses=[0, 1])
-        assert unquote(api.requests[0].url.query.decode()) == "archived=0&params[status][]=0&params[status][]=1"
+        client(api).projects.board(12, statuses=[0, 1, "delayed"])
+        assert (
+            unquote(api.requests[0].url.query.decode())
+            == "archived=0&params[status][]=0&params[status][]=1&params[status][]=delayed"
+        )
 
     def test_none_clears_and_unset_is_not_sent(self) -> None:
         api = MockApi().push(MockApi.json({"id": 101}))
@@ -238,10 +244,12 @@ class TestUploadsAndLogin:
 
 class TestAsync:
     async def test_async_client_works_end_to_end(self, no_sleep: list[float]) -> None:
-        api = MockApi().push(MockApi.error(503, "Unavailable"), MockApi.json([{"id": 1, "title": "T", "status": -1}]))
+        api = MockApi().push(
+            MockApi.error(503, "Unavailable"), MockApi.json([{"id": 1, "title": "T", "status": 0, "is_delayed": True}])
+        )
         async with AsyncMopux("https://acme.test", "t", http_client=api.async_client()) as mopux:
             tasks = await mopux.tasks.my()
-        assert [(task.id, task.status) for task in tasks] == [(1, -1)]
+        assert [(task.id, task.status, task.is_delayed) for task in tasks] == [(1, 0, True)]
         assert len(no_sleep) == 1
 
     async def test_async_iteration_and_errors(self) -> None:

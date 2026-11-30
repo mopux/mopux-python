@@ -4,9 +4,16 @@ All notable changes to `mopux` are documented here. The project follows [Semanti
 
 ## Unreleased
 
-Targets Mopux API 1.4.0.
+Targets Mopux API 1.5.0.
+
+### Added
+
+- Expose `is_delayed` on task responses and webhook task payloads.
+- Accept `delayed` as a task status filter on the project board and My Tasks.
 
 ### Removed
+
+- **Breaking:** Removed task status `-1`. Read the task's delay flag alongside its status.
 
 - **Breaking:** Removed `tasks.assign()` (the `PATCH /tasks/{taskId}/assign` endpoint) and its `assignee_id` parameter. Use `update()` with `assignees` to add, remove, or replace task assignees.
 - **Breaking:** Removed `assigned_to` from task responses and webhook task payloads, and `assigned_to` and `old_assigned_to` from project activity. Read task assignees from `assignees`.

@@ -43,6 +43,7 @@ from .connector import AsyncConnector
 from .pagination import iterate_pages
 
 TaskStatusValue = Literal[0, 1, 2, 3]
+TaskStatusFilter = int | Literal["delayed"]
 TaskPriorityValue = Literal[0, 1, 2, 9]
 ProjectStatusValue = Literal[-1, 0, 1, 2]
 DateInput = str | Date
@@ -160,7 +161,7 @@ class AsyncProjects(_Resource):
         search: str | None = None,
         include_archived: bool = False,
         users: Sequence[int] = (),
-        statuses: Sequence[int] = (),
+        statuses: Sequence[TaskStatusFilter] = (),
         priorities: Sequence[int] = (),
     ) -> ProjectBoard:
         """The whole board in one request: groups in order with their open tasks, and the members."""
@@ -373,10 +374,16 @@ class AsyncTasks(_Resource):
         data = await self._c.patch("tasks/batch", {"tasks": list(tasks)})
         return parse_list(TaskDetail, data.get("tasks") if isinstance(data, dict) else None)
 
-    async def my(self, *, search: str | None = None, project_ids: Sequence[int] = ()) -> builtins.list[TaskSummary]:
+    async def my(
+        self, *, search: str | None = None, project_ids: Sequence[int] = (), statuses: Sequence[TaskStatusFilter] = ()
+    ) -> builtins.list[TaskSummary]:
         """Tasks assigned to the user: open ones and those done in the last 15 days. Not paginated."""
-        params = {"projects": v.ids(project_ids, "project_ids")} if project_ids else None
-        return parse_list(TaskSummary, await self._c.get("tasks/my", {"search": search, "params": params}))
+        params: dict[str, Any] = {}
+        if project_ids:
+            params["projects"] = v.ids(project_ids, "project_ids")
+        if statuses:
+            params["status"] = list(statuses)
+        return parse_list(TaskSummary, await self._c.get("tasks/my", {"search": search, "params": params or None}))
 
     async def show(self, task_id: int) -> TaskDetail:
         return parse(TaskDetail, await self._c.get(_task(task_id)))
@@ -386,7 +393,7 @@ class AsyncTasks(_Resource):
 
     async def update_status(self, task_id: int, status: TaskStatusValue) -> TaskDetail:
         if status not in (0, 1, 2, 3):
-            raise InvalidInputError("status", "must be 0, 1, 2 or 3 (delayed, -1, is read only).")
+            raise InvalidInputError("status", "must be 0, 1, 2 or 3.")
         return await self._patch(task_id, "status", {"status": status})
 
     async def update_priority(self, task_id: int, priority: TaskPriorityValue) -> TaskDetail:

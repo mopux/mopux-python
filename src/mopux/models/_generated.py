@@ -380,20 +380,15 @@ ProjectStatus = TypeAliasType(
 TaskStatusRead = TypeAliasType(
     "TaskStatusRead",
     Annotated[
-        Literal[0, 1, 2, 3, -1] | None,
-        Field(
-            description="Estado de una tarea en las respuestas: 0 pendiente, 1 en curso, 2 en revisión, 3 hecha, -1 retrasada (solo lectura, no se puede enviar)."
-        ),
+        Literal[0, 1, 2, 3] | None,
+        Field(description="Estado de una tarea en las respuestas: 0 pendiente, 1 en curso, 2 en revisión, 3 hecha."),
     ],
 )
 
 
 TaskStatus = TypeAliasType(
     "TaskStatus",
-    Annotated[
-        Literal[0, 1, 2, 3] | None,
-        Field(description="0 pending, 1 in progress, 2 review, 3 done. -1 (delayed) is readable but not writable."),
-    ],
+    Annotated[Literal[0, 1, 2, 3] | None, Field(description="0 pending, 1 in progress, 2 review, 3 done.")],
 )
 
 
@@ -721,6 +716,12 @@ class TaskSummary(BaseModel):
     title: str | None = None
     description: str | None = None
     status: TaskStatusRead | None = None
+    is_delayed: Annotated[
+        bool | None,
+        Field(
+            description="La tarea sigue abierta y su fecha de fin es anterior a hoy en la zona horaria de la instalación."
+        ),
+    ] = None
     priority: TaskPriority | None = None
     date_start: str | None = None
     date_end: str | None = None
@@ -772,6 +773,12 @@ class TaskBoard(BaseModel):
     title: str | None = None
     description: str | None = None
     status: TaskStatusRead | None = None
+    is_delayed: Annotated[
+        bool | None,
+        Field(
+            description="La tarea sigue abierta y su fecha de fin es anterior a hoy en la zona horaria de la instalación."
+        ),
+    ] = None
     priority: TaskPriority | None = None
     project_position: int | None = None
     group_position: int | None = None

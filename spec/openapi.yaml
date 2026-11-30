@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Mopux Public API v1
-  version: 1.4.0
+  version: 1.5.0
   license:
     name: Propietaria. Uso sujeto a las condiciones de Mopux
     url: https://mopux.com/es/legal/terms
@@ -25,7 +25,7 @@ info:
     Resultado incierto y reintentos:
     - Las operaciones enriquecidas (`POST /api/v1/tasks`, `PATCH /api/v1/tasks/{taskId}`, `PATCH /api/v1/tasks/batch`, `POST /api/v1/projects/{projectId}/task-groups` con `tasks`) son atómicas: 404 recurso ausente, 403/422 inválido; ante esos errores conocidos no se aplica nada.
     - Ante un 500 inesperado el resultado es incierto: no se garantiza que no se haya escrito. No reintentes automáticamente una creación; refresca el estado antes de decidir. No hay idempotencia persistida para crear tareas.
-    - Las horas se envían como `HH:MM` y se devuelven como `HH:MM:SS`; `null` borra descripción, fechas u horas; `assignees` es `{operation, user_ids}`; `status` `-1` es de solo lectura.
+    - Las horas se envían como `HH:MM` y se devuelven como `HH:MM:SS`; `null` borra descripción, fechas u horas; `assignees` es `{operation, user_ids}`; `is_delayed` indica si la tarea sin terminar venció antes de hoy en la zona horaria de la instalación.
 servers:
   - url: https://{tenant_domain}
     description: Dominio de tu instalación de Mopux
@@ -221,7 +221,7 @@ paths:
             maxLength: 255
         - in: query
           name: params
-          description: 'Filtros adicionales. Solo se usa `projects` (IDs de proyecto). Se envía como array en la query (`params[projects][]=12`) o como JSON serializado (`params={"projects":[12]}`).'
+          description: 'Filtros por proyecto (`projects`) y estado (`status`). Usa `params[status][]=delayed` para tareas abiertas que vencieron antes de hoy, o pasa los filtros como JSON serializado.'
           style: deepObject
           explode: true
           schema:
@@ -993,7 +993,7 @@ paths:
                                     doing: { type: integer }
                                     revision: { type: integer }
                                     done: { type: integer }
-                                    delayed: { type: integer }
+                                    delayed: { type: integer, description: 'Tareas retrasadas, incluidas también en el recuento de su estado real.' }
                           people:
                             type: array
                             items:
@@ -1034,7 +1034,7 @@ paths:
             maxLength: 255
         - in: query
           name: params
-          description: 'Filtros por IDs de usuario, estados y prioridades. Se envía como array en la query (`params[users][]=5&params[status][]=1`) o como JSON serializado.'
+          description: 'Filtros por IDs de usuario, estados y prioridades. `params[status][]=delayed` incluye tareas abiertas que vencieron antes de hoy. Se puede combinar con estados numéricos en la query o en el JSON serializado.'
           style: deepObject
           explode: true
           schema:
@@ -1401,7 +1401,8 @@ paths:
     get:
       operationId: taskGroupsFocus
       tags: [Projects]
-      summary: Obtener foco de un grupo de tareas
+      summary: Obtener la vista de progreso de un grupo de tareas
+      description: Devuelve las tareas del grupo por estado. El Foco personal reúne las tareas que fija cada usuario.
       parameters:
         - $ref: '#/components/parameters/projectId'
         - $ref: '#/components/parameters/taskGroupId'
@@ -1411,7 +1412,7 @@ paths:
             type: [string, 'null']
       responses:
         '200':
-          description: Foco recuperado
+          description: Vista de progreso recuperada
           content:
             application/json:
               schema:
@@ -1467,7 +1468,7 @@ paths:
                               doing: { type: integer }
                               revision: { type: integer }
                               done: { type: integer }
-                              delayed: { type: integer, description: 'Tareas retrasadas (status -1).' }
+                              delayed: { type: integer, description: 'Tareas sin terminar cuya fecha de fin es anterior a hoy en la zona horaria de la instalación. Se cuentan también en su estado real.' }
                               total: { type: integer, description: 'Suma de todos los contadores.' }
         '401':
           $ref: '#/components/responses/Error401'
@@ -3485,6 +3486,7 @@ components:
         title: { type: string }
         description: { type: [string, 'null'] }
         status: { $ref: '#/components/schemas/TaskStatusRead' }
+        is_delayed: { type: boolean, description: 'La tarea sigue abierta y su fecha de fin es anterior a hoy en la zona horaria de la instalación.' }
         priority: { $ref: '#/components/schemas/TaskPriority' }
         date_start: { type: [string, 'null'] }
         date_end: { type: [string, 'null'] }
@@ -3541,6 +3543,7 @@ components:
         title: { type: string }
         description: { type: [string, 'null'] }
         status: { $ref: '#/components/schemas/TaskStatusRead' }
+        is_delayed: { type: boolean, description: 'La tarea sigue abierta y su fecha de fin es anterior a hoy en la zona horaria de la instalación.' }
         priority: { $ref: '#/components/schemas/TaskPriority' }
         project_position: { type: [integer, 'null'] }
         group_position: { type: [integer, 'null'] }
@@ -3618,13 +3621,13 @@ components:
 
     TaskStatusRead:
       type: integer
-      enum: [0, 1, 2, 3, -1]
-      description: 'Estado de una tarea en las respuestas: 0 pendiente, 1 en curso, 2 en revisión, 3 hecha, -1 retrasada (solo lectura, no se puede enviar).'
+      enum: [0, 1, 2, 3]
+      description: 'Estado de una tarea en las respuestas: 0 pendiente, 1 en curso, 2 en revisión, 3 hecha.'
 
     TaskStatus:
       type: integer
       enum: [0, 1, 2, 3]
-      description: '0 pending, 1 in progress, 2 review, 3 done. -1 (delayed) is readable but not writable.'
+      description: '0 pending, 1 in progress, 2 review, 3 done.'
 
     TaskPriority:
       type: integer
