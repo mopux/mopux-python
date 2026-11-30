@@ -230,6 +230,12 @@ paths:
               projects:
                 type: array
                 items: { type: integer, minimum: 1 }
+              status:
+                type: array
+                items:
+                  oneOf:
+                    - { type: integer, enum: [0, 1, 2, 3] }
+                    - { type: string, enum: [delayed] }
       responses:
         '200':
           description: Tareas recuperadas
@@ -247,6 +253,7 @@ paths:
         '401':
           $ref: '#/components/responses/Error401'
         '403': { $ref: '#/components/responses/Error403' }
+        '422': { $ref: '#/components/responses/Error422' }
         '429': { $ref: '#/components/responses/Error429' }
 
   /api/v1/tasks:
@@ -1041,7 +1048,12 @@ paths:
             type: object
             properties:
               users: { type: array, items: { type: integer } }
-              status: { type: array, items: { type: integer } }
+              status:
+                type: array
+                items:
+                  oneOf:
+                    - { type: integer, enum: [0, 1, 2, 3] }
+                    - { type: string, enum: [delayed] }
               priority: { type: array, items: { type: integer } }
       responses:
         '200':
