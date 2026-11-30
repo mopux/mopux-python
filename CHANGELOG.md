@@ -4,6 +4,8 @@ All notable changes to `mopux` are documented here. The project follows [Semanti
 
 ## Unreleased
 
+Targets Mopux API 1.4.0.
+
 ### Removed
 
 - **Breaking:** Removed `tasks.assign()` (the `PATCH /tasks/{taskId}/assign` endpoint) and its `assignee_id` parameter. Use `update()` with `assignees` to add, remove, or replace task assignees.
