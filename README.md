@@ -2,7 +2,7 @@
 
 Official Python client for the [Mopux](https://www.mopux.com) API (`/api/v1`).
 
-- Every API operation covered (71/71), checked against the OpenAPI spec in CI.
+- Every API operation covered (70/70), checked against the OpenAPI spec in CI.
 - Sync (`Mopux`) and async (`AsyncMopux`) clients with the same API, built on `httpx`.
 - Typed `pydantic` models generated from the OpenAPI spec; unknown fields are kept, so a newer API does not break the client.
 - Safe by default: retries rate-limited requests and failed reads, **never** retries a write whose outcome is unknown.
@@ -112,6 +112,8 @@ mopux.tasks.update(
     assignees={"operation": "add", "user_ids": [8]},  # or "remove" / "replace"
 )
 ```
+
+Read task assignees from `assignees` on task responses and task webhooks. Use `update()` with `assignees` to add, remove, or replace them.
 
 Hours are `HH:MM` (or minutes); the API returns them as `HH:MM:SS`. Status `-1` (delayed) is read only.
 
@@ -262,7 +264,7 @@ Use `api.async_client()` with `AsyncMopux`. Helpers: `MockApi.json()`, `error()`
 
 ```bash
 uv sync
-uv run pytest                      # unit and contract tests (71/71 operations, sync and async)
+uv run pytest                      # unit and contract tests (70/70 operations, sync and async)
 uv run mypy src && uv run ruff check src tests scripts
 uv run python scripts/generate.py  # regenerate the models from spec/openapi.yaml
 uv run python scripts/unasync.py   # regenerate src/mopux/_sync from src/mopux/_async

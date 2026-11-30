@@ -393,10 +393,6 @@ class Tasks(_Resource):
     def update_priority(self, task_id: int, priority: TaskPriorityValue) -> TaskDetail:
         return self._patch(task_id, "priority", {"priority": priority})
 
-    def assign(self, task_id: int, user_id: int | None) -> TaskDetail:
-        """Legacy single assignment (None unassigns everybody). Prefer update(assignees=...)."""
-        return self._patch(task_id, "assign", {"assignee_id": None if user_id is None else v.id_(user_id, "user_id")})
-
     def move(self, task_id: int, project_id: int, group_id: int) -> MovedTask:
         """Moves the task to a group of the same or another project."""
         body = {"project_id": v.id_(project_id, "project_id"), "group_id": v.id_(group_id, "group_id")}

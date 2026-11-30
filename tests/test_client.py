@@ -252,3 +252,9 @@ class TestAsync:
             with pytest.raises(AuthorizationError) as caught:
                 await mopux.tasks.my()
         assert caught.value.is_plan_restriction()
+
+
+def test_task_assignment_uses_update():
+    api = MockApi()
+    assert not hasattr(client(api).tasks, "assign")
+    assert not hasattr(AsyncMopux("https://acme.test", "test", http_client=api.async_client()).tasks, "assign")

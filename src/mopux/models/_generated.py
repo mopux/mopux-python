@@ -2,11 +2,94 @@
 #   filename:  openapi.yaml
 
 from __future__ import annotations
-from pydantic import BaseModel, ConfigDict, Field
 from typing import Annotated, Any, Literal
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from uuid import UUID
 from typing_extensions import TypeAliasType
 from datetime import date
-from uuid import UUID
+
+
+class WebhookActor(BaseModel):
+    """
+    Quién hizo el cambio y por qué vía.
+    """
+
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    id: int | None = None
+    name: str | None = None
+    via: Literal["web", "api", "mcp", "ai", "system"] | None = None
+
+
+class WebhookEnvelope(BaseModel):
+    """
+    Sobre común de todos los eventos. El orden de llegada no está garantizado; ordena por `occurred_at` si lo necesitas.
+    """
+
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    id: Annotated[
+        UUID | None,
+        Field(description="Identificador del evento (igual en todos los webhooks que lo reciben y en los reenvíos)."),
+    ] = None
+    event: (
+        Literal[
+            "task.created",
+            "task.status_changed",
+            "task.completed",
+            "task.assigned",
+            "task.updated",
+            "task.moved",
+            "task.deleted",
+            "ping",
+        ]
+        | None
+    ) = None
+    occurred_at: Annotated[AwareDatetime | None, Field(description="Momento del cambio, UTC con Z.")] = None
+    installation: Annotated[str | None, Field(description="Dominio de la instalación.")] = None
+    actor: WebhookActor | None = None
+
+
+class WebhookChange(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    old: Any | None = None
+    new: Any | None = None
+
+
+class Changes(BaseModel):
+    """
+    Solo los campos cambiados. Fechas Y-m-d o null, prioridad entera, etiquetas como lista.
+    """
+
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    title: WebhookChange | None = None
+    description: WebhookChange | None = None
+    priority: WebhookChange | None = None
+    hours_expected: WebhookChange | None = None
+    hours_inverted: WebhookChange | None = None
+    date_start: WebhookChange | None = None
+    date_end: WebhookChange | None = None
+    tags: WebhookChange | None = None
+
+
+class Data5(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    message: str | None = None
+
+
+class WebhookPingEvent(WebhookEnvelope):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    data: Data5 | None = None
 
 
 class AuthenticatedUser(BaseModel):
@@ -82,9 +165,33 @@ class ActivityReference(BaseModel):
     title: str | None = None
 
 
-class Changes(BaseModel):
+class DateStarts(BaseModel):
     """
-    Datos saneados del evento. Puede ser un objeto con los campos presentes o un array vacío cuando no hay cambios.
+    Solo en `update-project`.
+    """
+
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    old: str | None = None
+    new: str | None = None
+
+
+class DateEnds(BaseModel):
+    """
+    Solo en `update-project`.
+    """
+
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    old: str | None = None
+    new: str | None = None
+
+
+class Changes1(BaseModel):
+    """
+    Datos saneados del evento. Puede ser un objeto con los campos presentes o un array vacío cuando no hay cambios. En `create-project`, `title` y `status` son los del proyecto creado (`status` con los valores de proyecto: 0 en curso, 1 hecho, 2 archivado, -1 retrasado). En `update-project-status`, `old_status` y `status` usan esos mismos valores. En `update-project` solo vienen los campos cambiados (`title`, `description`, `date_starts`, `date_ends`), cada uno como `{old, new}`; las fechas en formato Y-m-d.
     """
 
     model_config = ConfigDict(
@@ -112,8 +219,6 @@ class Changes(BaseModel):
     old_assigned_ids: list[int] | None = None
     assigned_names: list[str] | None = None
     old_assigned_names: list[str] | None = None
-    assigned_to: int | None = None
-    old_assigned_to: int | None = None
     added_ids: list[int] | None = None
     removed_ids: list[int] | None = None
     added_names: list[str] | None = None
@@ -121,14 +226,16 @@ class Changes(BaseModel):
     file_count: Any | None = None
     old_priority: Any | None = None
     priority: Any | None = None
+    date_starts: Annotated[DateStarts | None, Field(description="Solo en `update-project`.")] = None
+    date_ends: Annotated[DateEnds | None, Field(description="Solo en `update-project`.")] = None
 
 
-Changes1 = TypeAliasType(
-    "Changes1",
+Changes2 = TypeAliasType(
+    "Changes2",
     Annotated[
         list[Any] | None,
         Field(
-            description="Datos saneados del evento. Puede ser un objeto con los campos presentes o un array vacío cuando no hay cambios.",
+            description="Datos saneados del evento. Puede ser un objeto con los campos presentes o un array vacío cuando no hay cambios. En `create-project`, `title` y `status` son los del proyecto creado (`status` con los valores de proyecto: 0 en curso, 1 hecho, 2 archivado, -1 retrasado). En `update-project-status`, `old_status` y `status` usan esos mismos valores. En `update-project` solo vienen los campos cambiados (`title`, `description`, `date_starts`, `date_ends`), cada uno como `{old, new}`; las fechas en formato Y-m-d.",
             max_length=0,
         ),
     ],
@@ -143,7 +250,13 @@ class ProjectActivity(BaseModel):
     type: Annotated[
         str | None,
         Field(
-            description="Tipo de evento. Valores actuales: create-task, delete-task, create-group, group-deleted, move-tasks, task-assigned, task-tagging, update-task-status, update-task-title, update-task-description, update-task-priority, update-task-hours, update-task-date-start, update-task-date-end, create-comment, reply-comment, uploaded-file. La lista puede crecer: trata los valores desconocidos como texto."
+            description="Tipo de evento. Valores actuales: create-task, delete-task, create-group, group-deleted, move-tasks, task-assigned, task-tagging, update-task-status, update-task-title, update-task-description, update-task-priority, update-task-hours, update-task-date-start, update-task-date-end, create-comment, reply-comment, uploaded-file. Desde la 1.3.0, además: create-project, update-project-status, update-project, project-member-added y project-member-removed (el miembro va en `affected_user`), update-group-title (`old_title` y `title`), group-archived, group-restored, update-comment (`comment` con el texto nuevo), delete-comment (`comment` recortado a 200 caracteres; el comentario puede no existir ya), delete-file (el fichero en `media`, que puede no existir ya) y task-unassigned (una entrada por usuario quitado, en `affected_user`). Desde la 1.3.0, `task-assigned` con `assignment_set` solo se registra si hay altas o cambia el asignado principal; las bajas van en `task-unassigned`. La lista puede crecer: trata los valores desconocidos como texto."
+        ),
+    ] = None
+    via: Annotated[
+        Literal["web", "api", "mcp", "ai", "system"] | None,
+        Field(
+            description="Vía por la que llegó el cambio: `web`, `api` (API v1), `mcp` (conectores IA), `ai` (chat IA de Mopux) o `system` (tareas programadas y procesos internos). Las entradas anteriores a la 1.3.0 figuran como `web`. Desde la 1.3.0."
         ),
     ] = None
     description: Annotated[str | None, Field(description="Texto sin HTML.")] = None
@@ -155,9 +268,9 @@ class ProjectActivity(BaseModel):
     comment_id: int | None = None
     media: ActivityReference | None = None
     changes: Annotated[
-        Changes | Changes1 | None,
+        Changes1 | Changes2 | None,
         Field(
-            description="Datos saneados del evento. Puede ser un objeto con los campos presentes o un array vacío cuando no hay cambios."
+            description="Datos saneados del evento. Puede ser un objeto con los campos presentes o un array vacío cuando no hay cambios. En `create-project`, `title` y `status` son los del proyecto creado (`status` con los valores de proyecto: 0 en curso, 1 hecho, 2 archivado, -1 retrasado). En `update-project-status`, `old_status` y `status` usan esos mismos valores. En `update-project` solo vienen los campos cambiados (`title`, `description`, `date_starts`, `date_ends`), cada uno como `{old, new}`; las fechas en formato Y-m-d."
         ),
     ] = None
     occurred_at: Annotated[str | None, Field(description="Formato Y-m-d H:i:s.")] = None
@@ -195,7 +308,7 @@ class ApiToken(BaseModel):
     created_at: str | None = None
 
 
-class Data(BaseModel):
+class Data6(BaseModel):
     model_config = ConfigDict(
         extra="allow",
     )
@@ -225,7 +338,7 @@ class ApiError(BaseModel):
     )
     success: Literal[False] | None = None
     message: str | None = None
-    data: Data | None = None
+    data: Data6 | None = None
 
 
 class UserBrief(BaseModel):
@@ -571,6 +684,35 @@ class AuthTokenData(BaseModel):
     user: User | None = None
 
 
+class WebhookDeletedTask(BaseModel):
+    """
+    Tarea que ya no existe (borrada, o borrada entre el cambio y el envío).
+    """
+
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    id: int | None = None
+    title: str | None = None
+    project: ActivityReference | None = None
+    group: ActivityReference | None = None
+    deleted: Literal[True] | None = None
+
+
+class Data4(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    task: WebhookDeletedTask | None = None
+
+
+class WebhookTaskDeletedEvent(WebhookEnvelope):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    data: Data4 | None = None
+
+
 class TaskSummary(BaseModel):
     model_config = ConfigDict(
         extra="allow",
@@ -584,7 +726,6 @@ class TaskSummary(BaseModel):
     date_end: str | None = None
     hours_expected: str | None = None
     hours_inverted: str | None = None
-    assigned_to: int | None = None
     project: ProjectBrief | None = None
     group: GroupBrief | None = None
     assignees: list[UserBrief] | None = None
@@ -639,7 +780,6 @@ class TaskBoard(BaseModel):
     date_end: str | None = None
     hours_expected: str | None = None
     hours_inverted: str | None = None
-    assigned_to: int | None = None
     assignees: list[UserBrief] | None = None
     comments_count: int | None = None
     medias_count: int | None = None
@@ -720,6 +860,80 @@ class Touch(BaseModel):
     recipient: TouchUser | None = None
     created_at: Annotated[str | None, Field(description="'Y-m-d H:i:s'")] = None
     updated_at: Annotated[str | None, Field(description="'Y-m-d H:i:s'")] = None
+
+
+class WebhookTaskData(BaseModel):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    task: TaskDetail | WebhookDeletedTask | None = None
+
+
+class WebhookTaskEvent(WebhookEnvelope):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    data: WebhookTaskData | None = None
+
+
+class Data(WebhookTaskData):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    previous_status: int | None = None
+
+
+class WebhookTaskStatusEvent(WebhookEnvelope):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    data: Data | None = None
+
+
+class Data1(WebhookTaskData):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    assigned_user_ids: list[int] | None = None
+
+
+class WebhookTaskAssignedEvent(WebhookEnvelope):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    data: Data1 | None = None
+
+
+class Data2(WebhookTaskData):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    changes: Annotated[
+        Changes | None,
+        Field(description="Solo los campos cambiados. Fechas Y-m-d o null, prioridad entera, etiquetas como lista."),
+    ] = None
+
+
+class WebhookTaskUpdatedEvent(WebhookEnvelope):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    data: Data2 | None = None
+
+
+class Data3(WebhookTaskData):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    previous_project_id: int | None = None
+    previous_group_id: int | None = None
+
+
+class WebhookTaskMovedEvent(WebhookEnvelope):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    data: Data3 | None = None
 
 
 class FocusList(BaseModel):

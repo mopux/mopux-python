@@ -104,6 +104,8 @@ def test_parse_events(name: str) -> None:
     if data.get("task") == _TASK:
         assert isinstance(event.task, TaskDetail)
         assert event.task.id == _TASK["id"]
+        assert [user.id for user in event.task.assignees or []] == [user["id"] for user in _TASK["assignees"]]
+        assert "assigned_to" not in event.task.model_dump()
     else:
         assert event.task is None
     assert event.previous_status == data.get("previous_status")
