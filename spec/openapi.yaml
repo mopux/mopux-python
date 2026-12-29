@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Mopux Public API v1
-  version: 1.5.0
+  version: 1.6.0
   license:
     name: Propietaria. Uso sujeto a las condiciones de Mopux
     url: https://mopux.com/es/legal/terms
@@ -11,7 +11,7 @@ info:
     Reglas generales:
     - Base path: `/api/v1`
     - Auth: Bearer token (Sanctum u OAuth cuando está habilitado)
-    - OAuth requiere mopux:read para lecturas y mopux:write para escrituras (logout no requiere scope).
+    - OAuth requiere mopux:read para lecturas y mopux:write para escrituras (logout no requiere scope). Los tokens personales con habilidades siguen la misma regla: un token de agente de solo lectura (`mopux:read`) recibe 403 en cualquier escritura. Los tokens del login no tienen límite de habilidades.
     - Errores: todas las respuestas de error usan `{success: false, message, data: {error, code?, errors?}}`, también el 401, el 429 y el 403 por bloqueo de facturación. `data.code` es un código estable para máquinas cuando el caso lo tiene (por ejemplo `billing_access_blocked` o `plan_feature_unavailable`); en 422 los mensajes por campo van en `data.errors.{campo}`. Un fallo inesperado responde 500 con `message: Server Error.` y nunca incluye detalles internos.
     - Plan: la API v1 forma parte del plan contratado. Si el plan de la instalación no la incluye, el login y cualquier token existente responden 403 con `data.code: plan_feature_unavailable` y `data.feature: api`. Los tokens no se borran: vuelven a funcionar si cambia el plan. El logout sigue disponible.
     - Tokens: cada login crea un token personal nuevo. Se listan y revocan con `GET`/`DELETE /api/v1/auth/tokens`. Cambiar o restablecer la contraseña revoca todos los tokens del usuario (API, MCP y OAuth), y los tokens de API sin uso en 90 días se borran cada noche: el cliente debe volver a hacer login cuando reciba un 401.
@@ -221,7 +221,7 @@ paths:
             maxLength: 255
         - in: query
           name: params
-          description: 'Filtros por proyecto (`projects`) y estado (`status`). Usa `params[status][]=delayed` para tareas abiertas que vencieron antes de hoy, o pasa los filtros como JSON serializado.'
+          description: 'Filtros por proyecto (`projects`), estado (`status`) y etiquetas (`tags`: tareas con alguna de ellas, sin distinguir mayúsculas). Usa `params[status][]=delayed` para tareas abiertas que vencieron antes de hoy, o pasa los filtros como JSON serializado.'
           style: deepObject
           explode: true
           schema:
@@ -236,6 +236,10 @@ paths:
                   oneOf:
                     - { type: integer, enum: [0, 1, 2, 3] }
                     - { type: string, enum: [delayed] }
+              tags:
+                type: array
+                maxItems: 20
+                items: { type: string, maxLength: 255 }
       responses:
         '200':
           description: Tareas recuperadas
@@ -253,6 +257,46 @@ paths:
         '401':
           $ref: '#/components/responses/Error401'
         '403': { $ref: '#/components/responses/Error403' }
+        '422': { $ref: '#/components/responses/Error422' }
+        '429': { $ref: '#/components/responses/Error429' }
+
+  /api/v1/tags:
+    get:
+      operationId: tagsList
+      tags: [Tasks]
+      summary: Etiquetas en uso
+      description: 'Etiquetas de tarea que se usan en los proyectos accesibles (o en uno, con `project_id`), con cuántas de esas tareas llevan cada una, ordenadas por nombre. Las etiquetas son de toda la instalación y se comparan sin distinguir mayúsculas: reutiliza estos nombres al etiquetar. Requiere permiso para ver proyectos.'
+      parameters:
+        - in: query
+          name: project_id
+          description: Solo las etiquetas usadas en este proyecto.
+          schema: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Etiquetas recuperadas
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ApiSuccess'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [tags]
+                        properties:
+                          tags:
+                            type: array
+                            items:
+                              type: object
+                              required: [name, tasks_count]
+                              properties:
+                                name: { type: string }
+                                tasks_count: { type: integer }
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403': { $ref: '#/components/responses/Error403' }
+        '404': { $ref: '#/components/responses/Error404' }
         '422': { $ref: '#/components/responses/Error422' }
         '429': { $ref: '#/components/responses/Error429' }
 
@@ -2886,6 +2930,40 @@ webhooks:
             schema: { $ref: '#/components/schemas/WebhookTaskDeletedEvent' }
       responses:
         '2XX': { description: 'Recibido. Responde en menos de 10 s; cualquier otro resultado se reintenta (1 min, 5 min, 30 min, 2 h, 6 h y 12 h). Un 410 desactiva el webhook.' }
+  task.tagged:
+    post:
+      operationId: webhook_taskTagged
+      tags: [Webhooks]
+      summary: 'task.tagged'
+      description: 'Se han añadido etiquetas a una tarea; `data.added_tags` lleva las añadidas y `data.tags` el conjunto final. Sale junto a `task.updated` y solo si el conjunto de etiquetas cambia. Con el filtro de etiquetas del webhook, solo llega si alguna de `added_tags` está en el filtro (sin distinguir mayúsculas). Si tu receptor vuelve a etiquetar la tarea por API, hazlo idempotente para no provocar un bucle (`actor.via` indica la vía). Solo en instalaciones con webhooks en su plan y contrato (planes personalizados). Verifica `X-Mopux-Signature` sobre el cuerpo sin modificar antes de parsearlo.'
+      parameters:
+        - $ref: '#/components/parameters/WebhookEventHeader'
+        - $ref: '#/components/parameters/WebhookDeliveryHeader'
+        - $ref: '#/components/parameters/WebhookSignatureHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WebhookTaskTaggedEvent' }
+      responses:
+        '2XX': { description: 'Recibido. Responde en menos de 10 s; cualquier otro resultado se reintenta (1 min, 5 min, 30 min, 2 h, 6 h y 12 h). Un 410 desactiva el webhook.' }
+  task.untagged:
+    post:
+      operationId: webhook_taskUntagged
+      tags: [Webhooks]
+      summary: 'task.untagged'
+      description: 'Se han quitado etiquetas de una tarea; `data.removed_tags` lleva las quitadas y `data.tags` el conjunto final. Sale junto a `task.updated` y solo si el conjunto de etiquetas cambia. Con el filtro de etiquetas del webhook, solo llega si alguna de `removed_tags` está en el filtro (sin distinguir mayúsculas). Solo en instalaciones con webhooks en su plan y contrato (planes personalizados). Verifica `X-Mopux-Signature` sobre el cuerpo sin modificar antes de parsearlo.'
+      parameters:
+        - $ref: '#/components/parameters/WebhookEventHeader'
+        - $ref: '#/components/parameters/WebhookDeliveryHeader'
+        - $ref: '#/components/parameters/WebhookSignatureHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WebhookTaskUntaggedEvent' }
+      responses:
+        '2XX': { description: 'Recibido. Responde en menos de 10 s; cualquier otro resultado se reintenta (1 min, 5 min, 30 min, 2 h, 6 h y 12 h). Un 410 desactiva el webhook.' }
   ping:
     post:
       operationId: webhook_ping
@@ -2982,7 +3060,7 @@ components:
               error: Unauthenticated.
 
     Error403:
-      description: 'Prohibido: falta permiso (incluido el permiso de uso de la API), el scope OAuth (`mopux:read` para lecturas, `mopux:write` para escrituras) el acceso está bloqueado por facturación (`data.code: billing_access_blocked`) o el plan de la instalación no incluye la API (`data.code: plan_feature_unavailable`, con `data.feature`).'
+      description: 'Prohibido: falta permiso (incluido el permiso de uso de la API), el scope OAuth o la habilidad del token personal (`mopux:read` para lecturas, `mopux:write` para escrituras), el acceso está bloqueado por facturación (`data.code: billing_access_blocked`) o el plan de la instalación no incluye la API (`data.code: plan_feature_unavailable`, con `data.feature`).'
       content:
         application/json:
           schema:
@@ -3151,7 +3229,7 @@ components:
       required: [id, event, occurred_at, installation, actor, data]
       properties:
         id: { type: string, format: uuid, description: 'Identificador del evento (igual en todos los webhooks que lo reciben y en los reenvíos).' }
-        event: { type: string, enum: [task.created, task.status_changed, task.completed, task.assigned, task.updated, task.moved, task.deleted, ping] }
+        event: { type: string, enum: [task.created, task.status_changed, task.completed, task.assigned, task.updated, task.moved, task.deleted, task.tagged, task.untagged, ping] }
         occurred_at: { type: string, format: date-time, description: 'Momento del cambio, UTC con Z.' }
         installation: { type: string, description: 'Dominio de la instalación.' }
         actor: { $ref: '#/components/schemas/WebhookActor' }
@@ -3229,6 +3307,32 @@ components:
                         date_start: { $ref: '#/components/schemas/WebhookChange' }
                         date_end: { $ref: '#/components/schemas/WebhookChange' }
                         tags: { $ref: '#/components/schemas/WebhookChange' }
+    WebhookTaskTaggedEvent:
+      allOf:
+        - $ref: '#/components/schemas/WebhookEnvelope'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/WebhookTaskData'
+                - type: object
+                  required: [added_tags, tags]
+                  properties:
+                    added_tags: { type: array, items: { type: string }, description: 'Etiquetas añadidas, tal como se escribieron.' }
+                    tags: { type: array, items: { type: string }, description: 'Etiquetas de la tarea después del cambio.' }
+    WebhookTaskUntaggedEvent:
+      allOf:
+        - $ref: '#/components/schemas/WebhookEnvelope'
+        - type: object
+          properties:
+            data:
+              allOf:
+                - $ref: '#/components/schemas/WebhookTaskData'
+                - type: object
+                  required: [removed_tags, tags]
+                  properties:
+                    removed_tags: { type: array, items: { type: string }, description: 'Etiquetas quitadas.' }
+                    tags: { type: array, items: { type: string }, description: 'Etiquetas de la tarea después del cambio.' }
     WebhookTaskMovedEvent:
       allOf:
         - $ref: '#/components/schemas/WebhookEnvelope'

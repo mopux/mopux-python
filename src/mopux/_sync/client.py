@@ -13,6 +13,7 @@ from .resources import (
     Comments,
     Notifications,
     Projects,
+    Tags,
     TaskGroups,
     Tasks,
     Team,
@@ -55,6 +56,7 @@ class Mopux:
         self.projects = Projects(self.connector)
         self.task_groups = TaskGroups(self.connector)
         self.tasks = Tasks(self.connector)
+        self.tags = Tags(self.connector)
         self.comments = Comments(self.connector)
         self.notifications = Notifications(self.connector)
         self.touches = Touches(self.connector)

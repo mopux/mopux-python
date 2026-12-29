@@ -43,6 +43,8 @@ class WebhookEnvelope(BaseModel):
             "task.updated",
             "task.moved",
             "task.deleted",
+            "task.tagged",
+            "task.untagged",
             "ping",
         ]
         | None
@@ -78,7 +80,7 @@ class Changes(BaseModel):
     tags: WebhookChange | None = None
 
 
-class Data5(BaseModel):
+class Data7(BaseModel):
     model_config = ConfigDict(
         extra="allow",
     )
@@ -89,7 +91,7 @@ class WebhookPingEvent(WebhookEnvelope):
     model_config = ConfigDict(
         extra="allow",
     )
-    data: Data5 | None = None
+    data: Data7 | None = None
 
 
 class AuthenticatedUser(BaseModel):
@@ -308,7 +310,7 @@ class ApiToken(BaseModel):
     created_at: str | None = None
 
 
-class Data6(BaseModel):
+class Data8(BaseModel):
     model_config = ConfigDict(
         extra="allow",
     )
@@ -338,7 +340,7 @@ class ApiError(BaseModel):
     )
     success: Literal[False] | None = None
     message: str | None = None
-    data: Data6 | None = None
+    data: Data8 | None = None
 
 
 class UserBrief(BaseModel):
@@ -694,7 +696,7 @@ class WebhookDeletedTask(BaseModel):
     deleted: Literal[True] | None = None
 
 
-class Data4(BaseModel):
+class Data6(BaseModel):
     model_config = ConfigDict(
         extra="allow",
     )
@@ -705,7 +707,7 @@ class WebhookTaskDeletedEvent(WebhookEnvelope):
     model_config = ConfigDict(
         extra="allow",
     )
-    data: Data4 | None = None
+    data: Data6 | None = None
 
 
 class TaskSummary(BaseModel):
@@ -932,6 +934,36 @@ class Data3(WebhookTaskData):
     model_config = ConfigDict(
         extra="allow",
     )
+    added_tags: Annotated[list[str] | None, Field(description="Etiquetas añadidas, tal como se escribieron.")] = None
+    tags: Annotated[list[str] | None, Field(description="Etiquetas de la tarea después del cambio.")] = None
+
+
+class WebhookTaskTaggedEvent(WebhookEnvelope):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    data: Data3 | None = None
+
+
+class Data4(WebhookTaskData):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    removed_tags: Annotated[list[str] | None, Field(description="Etiquetas quitadas.")] = None
+    tags: Annotated[list[str] | None, Field(description="Etiquetas de la tarea después del cambio.")] = None
+
+
+class WebhookTaskUntaggedEvent(WebhookEnvelope):
+    model_config = ConfigDict(
+        extra="allow",
+    )
+    data: Data4 | None = None
+
+
+class Data5(WebhookTaskData):
+    model_config = ConfigDict(
+        extra="allow",
+    )
     previous_project_id: int | None = None
     previous_group_id: int | None = None
 
@@ -940,7 +972,7 @@ class WebhookTaskMovedEvent(WebhookEnvelope):
     model_config = ConfigDict(
         extra="allow",
     )
-    data: Data3 | None = None
+    data: Data5 | None = None
 
 
 class FocusList(BaseModel):

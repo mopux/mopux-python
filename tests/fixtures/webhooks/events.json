@@ -13,6 +13,8 @@
         "task.updated": {"changes": {"title": {"old": "Before", "new": "After"}, "date_end": {"old": null, "new": "2026-11-24"}, "tags": {"old": [], "new": ["urgent"]}}},
         "task.moved": {"previous_project_id": 10, "previous_group_id": null},
         "task.deleted": {"task": {"id": null, "title": null, "project": {"id": 10, "title": "Project"}, "group": null, "deleted": true}},
+        "task.tagged": {"added_tags": ["Urgent"], "tags": ["Urgent", "web"]},
+        "task.untagged": {"removed_tags": ["urgent"], "tags": ["web"]},
         "ping": {"message": "Mopux webhook test"},
         "project.created": {"project": {"id": 10, "title": "Project"}}
     }

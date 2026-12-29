@@ -124,6 +124,9 @@ def test_parse_events(name: str) -> None:
     assert event.assigned_user_ids == data.get("assigned_user_ids", [])
     assert event.previous_project_id == data.get("previous_project_id")
     assert event.previous_group_id == data.get("previous_group_id")
+    assert event.added_tags == data.get("added_tags", [])
+    assert event.removed_tags == data.get("removed_tags", [])
+    assert event.tags == data.get("tags", [])
 
 
 def test_reduced_task_is_detected_by_payload() -> None:
@@ -206,6 +209,9 @@ def test_invalid_headers(extra_headers: dict[str, Any], error: type[Exception]) 
         ("previous_group_id", 2.5),
         ("assigned_user_ids", [8, False]),
         ("changes", {"title": {"new": "After"}}),
+        ("added_tags", "urgent"),
+        ("removed_tags", ["urgent", 3]),
+        ("tags", [None]),
     ],
 )
 def test_invalid_data_is_reported_when_accessed(field: str, value: object) -> None:

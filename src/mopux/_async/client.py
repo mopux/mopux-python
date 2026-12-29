@@ -12,6 +12,7 @@ from .resources import (
     AsyncComments,
     AsyncNotifications,
     AsyncProjects,
+    AsyncTags,
     AsyncTaskGroups,
     AsyncTasks,
     AsyncTeam,
@@ -54,6 +55,7 @@ class AsyncMopux:
         self.projects = AsyncProjects(self.connector)
         self.task_groups = AsyncTaskGroups(self.connector)
         self.tasks = AsyncTasks(self.connector)
+        self.tags = AsyncTags(self.connector)
         self.comments = AsyncComments(self.connector)
         self.notifications = AsyncNotifications(self.connector)
         self.touches = AsyncTouches(self.connector)

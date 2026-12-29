@@ -2,7 +2,7 @@
 
 Official Python client for the [Mopux](https://www.mopux.com) API (`/api/v1`).
 
-- Every API operation covered (70/70), checked against the OpenAPI spec in CI.
+- Every API operation covered (71/71), checked against the OpenAPI spec in CI.
 - Sync (`Mopux`) and async (`AsyncMopux`) clients with the same API, built on `httpx`.
 - Typed `pydantic` models generated from the OpenAPI spec; unknown fields are kept, so a newer API does not break the client.
 - Safe by default: retries rate-limited requests and failed reads, **never** retries a write whose outcome is unknown.
@@ -85,6 +85,8 @@ The user needs the "API use" permission, and the installation's plan must includ
 
 **OAuth.** Pass the access token the same way. Reads need the `mopux:read` scope and writes `mopux:write`. Tokens created for the MCP connector are rejected by the REST API.
 
+Personal tokens with abilities follow the same rule: a read-only agent token (`mopux:read`) gets `403` (`AuthorizationError`) on any write. Login tokens have no ability limit.
+
 **Several installations.** Create one client per installation, or derive one with another token with `mopux.with_token(token)` (it shares the HTTP connections).
 
 ## Resources
@@ -95,6 +97,7 @@ The user needs the "API use" permission, and the installation's plan must includ
 | `mopux.projects` | `list`, `iter`, `create`, `show`, `update`, `delete`, `board`, `activity`, `summary`, members |
 | `mopux.task_groups` | `create` (optionally with up to 4 tasks), `reorder`, `rename`, `archive`, `move`, `copy`, `create_project`, `focus`, `status_summary` |
 | `mopux.tasks` | `create`, `update`, `update_batch`, `my`, `show`, `delete`, single-field updates, `move`, `send_touch`, focus list, documents |
+| `mopux.tags` | `list` (tags in use, optionally in one project, with their task count) |
 | `mopux.comments` | `list`, `iter`, `create` (with mentions and files), `update`, `delete`, `reply` |
 | `mopux.notifications` | `list`, `iter`, `mark_read`, `mark_unread`, `mark_all_read`, `unread_count`, `delete` |
 | `mopux.touches` | `list`, `reply` |
@@ -116,6 +119,18 @@ mopux.tasks.update(
 Read task assignees from `assignees` on task responses and task webhooks. Use `update()` with `assignees` to add, remove, or replace them.
 
 Hours are `HH:MM` (or minutes); the API returns them as `HH:MM:SS`. Read `is_delayed` for the delay flag and pass `statuses=["delayed"]` to filter the project board or My Tasks.
+
+### Tags
+
+Tags belong to the whole installation and are compared case-insensitively. Reuse the names in use when tagging, and filter My Tasks by tags (tasks with any of them, up to 20):
+
+```python
+for tag in mopux.tags.list(project_id=12):  # or mopux.tags.list() for every visible project
+    print(tag.name, tag.tasks_count)
+
+mopux.tasks.update(101, tags=["urgent", "web"])
+urgent = mopux.tasks.my(tags=["urgent"])
+```
 
 ### Comments and documents
 
@@ -237,7 +252,10 @@ eventos nuevos. `event.task` devuelve un `TaskDetail` cuando hay una tarea compl
 Para una tarea borrada devuelve `None` y el objeto reducido queda en
 `event.data["task"]`. También puedes consultar `event.previous_status`,
 `event.changes`, `event.assigned_user_ids`, `event.previous_project_id` y
-`event.previous_group_id`.
+`event.previous_group_id`. En `task.tagged` y `task.untagged`, `event.added_tags`
+o `event.removed_tags` dan las etiquetas añadidas o quitadas y `event.tags` el
+conjunto final. Si tu receptor vuelve a etiquetar la tarea por API, hazlo
+idempotente para no provocar un bucle (`event.actor.via` indica la vía).
 
 Usa `event.delivery_id` como clave de idempotencia. Los reintentos mantienen
 ese identificador. Un reenvío manual genera un identificador de entrega nuevo
@@ -264,7 +282,7 @@ Use `api.async_client()` with `AsyncMopux`. Helpers: `MockApi.json()`, `error()`
 
 ```bash
 uv sync
-uv run pytest                      # unit and contract tests (70/70 operations, sync and async)
+uv run pytest                      # unit and contract tests (71/71 operations, sync and async)
 uv run mypy src && uv run ruff check src tests scripts
 uv run python scripts/generate.py  # regenerate the models from spec/openapi.yaml
 uv run python scripts/unasync.py   # regenerate src/mopux/_sync from src/mopux/_async

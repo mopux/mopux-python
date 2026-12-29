@@ -29,6 +29,7 @@ from ..models import (
     ProjectMember,
     ProjectStatistics,
     ProjectSummary,
+    Tag,
     TaskDetail,
     TaskGroup,
     TaskGroupFocus,
@@ -376,14 +377,22 @@ class Tasks(_Resource):
         return parse_list(TaskDetail, data.get("tasks") if isinstance(data, dict) else None)
 
     def my(
-        self, *, search: str | None = None, project_ids: Sequence[int] = (), statuses: Sequence[TaskStatusFilter] = ()
+        self,
+        *,
+        search: str | None = None,
+        project_ids: Sequence[int] = (),
+        statuses: Sequence[TaskStatusFilter] = (),
+        tags: Sequence[str] = (),
     ) -> builtins.list[TaskSummary]:
-        """Tasks assigned to the user: open ones and those done in the last 15 days. Not paginated."""
+        """Tasks assigned to the user: open ones and those done in the last 15 days. Not paginated.
+        ``tags`` keeps the tasks with any of them (up to 20, case-insensitive)."""
         params: dict[str, Any] = {}
         if project_ids:
             params["projects"] = v.ids(project_ids, "project_ids")
         if statuses:
             params["status"] = list(statuses)
+        if tags:
+            params["tags"] = _tags(tags)
         return parse_list(TaskSummary, self._c.get("tasks/my", {"search": search, "params": params or None}))
 
     def show(self, task_id: int) -> TaskDetail:
@@ -472,6 +481,14 @@ class Tasks(_Resource):
 
     def _patch(self, task_id: int, action: str, body: Any) -> TaskDetail:
         return parse(TaskDetail, self._c.patch(_task(task_id, action), body))
+
+
+class Tags(_Resource):
+    def list(self, *, project_id: int | None = None) -> builtins.list[Tag]:
+        """Task tags in use in the visible projects (or in one), ordered by name. Reuse these names when tagging."""
+        query = {"project_id": None if project_id is None else v.id_(project_id, "project_id")}
+        data = self._c.get("tags", query)
+        return parse_list(Tag, data.get("tags") if isinstance(data, dict) else None)
 
 
 class Comments(_Resource):
@@ -622,6 +639,14 @@ class TeamInvitations(_Resource):
 
     def delete(self, invitation_id: int) -> None:
         self._c.delete(f"team/invitations/{v.id_(invitation_id, 'invitation_id')}")
+
+
+def _tags(tags: Sequence[str]) -> builtins.list[str]:
+    if isinstance(tags, str):
+        raise InvalidInputError("tags", "expected a list of tags, not a string.")
+    if len(tags) > 20:
+        raise InvalidInputError("tags", "provide at most 20 tags.")
+    return [v.text(tag, "tags", 255) for tag in tags]
 
 
 def _project(project_id: int, suffix: str = "") -> str:

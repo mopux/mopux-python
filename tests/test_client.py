@@ -57,6 +57,45 @@ class TestRequests:
             == "search=web&params[projects][]=3&params[projects][]=4&params[status][]=delayed"
         )
 
+    def test_my_tasks_filters_by_tags(self) -> None:
+        api = MockApi().push(MockApi.json([{"id": 101}]))
+
+        tasks = client(api).tasks.my(statuses=[1], tags=["Urgent", " web "])
+
+        assert [task.id for task in tasks] == [101]
+        assert (
+            unquote(api.assert_sent("GET", "tasks/my").url.query.decode())
+            == "params[status][]=1&params[tags][]=Urgent&params[tags][]=web"
+        )
+
+    def test_my_tasks_rejects_invalid_tags_before_sending(self) -> None:
+        api = MockApi()
+        mopux = client(api)
+
+        with pytest.raises(InvalidInputError):
+            mopux.tasks.my(tags=[f"tag{i}" for i in range(21)])
+        with pytest.raises(InvalidInputError):
+            mopux.tasks.my(tags=["x" * 256])
+        with pytest.raises(InvalidInputError):
+            mopux.tasks.my(tags=["  "])
+        with pytest.raises(InvalidInputError):
+            mopux.tasks.my(tags="urgent")  # type: ignore[arg-type]
+        api.assert_nothing_sent()
+
+    def test_lists_tags_in_use(self) -> None:
+        api = MockApi().push(MockApi.json({"tags": [{"name": "urgent", "tasks_count": 3}]}), MockApi.json({"tags": []}))
+        mopux = client(api)
+
+        tags = mopux.tags.list()
+        assert [(tag.name, tag.tasks_count) for tag in tags] == [("urgent", 3)]
+        assert api.requests[0].url.query == b""
+
+        assert mopux.tags.list(project_id=12) == []
+        assert unquote(api.requests[1].url.query.decode()) == "project_id=12"
+        with pytest.raises(InvalidInputError):
+            mopux.tags.list(project_id=0)
+        assert len(api.requests) == 2
+
     def test_booleans_as_one_and_zero(self) -> None:
         api = MockApi().push(MockApi.json({"id": 12, "task_groups": []}))
         client(api).projects.board(12, statuses=[0, 1, "delayed"])
@@ -260,6 +299,14 @@ class TestAsync:
             with pytest.raises(AuthorizationError) as caught:
                 await mopux.tasks.my()
         assert caught.value.is_plan_restriction()
+
+    async def test_async_tags(self) -> None:
+        api = MockApi().push(MockApi.json({"tags": [{"name": "web", "tasks_count": 1}]}), MockApi.json([]))
+        async with AsyncMopux("https://acme.test", "t", http_client=api.async_client()) as mopux:
+            assert [tag.name for tag in await mopux.tags.list(project_id=12)] == ["web"]
+            await mopux.tasks.my(tags=["web"])
+        assert unquote(api.requests[0].url.query.decode()) == "project_id=12"
+        assert unquote(api.requests[1].url.query.decode()) == "params[tags][]=web"
 
 
 def test_task_assignment_uses_update():

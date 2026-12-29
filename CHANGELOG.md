@@ -4,6 +4,18 @@ All notable changes to `mopux` are documented here. The project follows [Semanti
 
 ## Unreleased
 
+Targets Mopux API 1.6.0.
+
+### Added
+
+- `tags.list(project_id=None)` lists the task tags in use (`GET /tags`) with their task count, as `Tag` models.
+- `tasks.my(tags=[...])` keeps the tasks with any of the given tags (up to 20, case-insensitive).
+- Webhook events `task.tagged` and `task.untagged` (`WebhookEventType.TASK_TAGGED` / `TASK_UNTAGGED`), with `event.added_tags`, `event.removed_tags` and `event.tags`.
+
+### Changed
+
+- Documented that read-only personal agent tokens (`mopux:read`) get `403` on any write.
+
 ## 0.3.0 - 2026-11-30
 
 Targets Mopux API 1.5.0.

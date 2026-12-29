@@ -76,6 +76,13 @@ class MarkdownHelp(_Model):
     pass
 
 
+class Tag(_Model):
+    """A task tag in use and how many of the visible tasks carry it (``tags.list``)."""
+
+    name: str | None = None
+    tasks_count: int | None = None
+
+
 class TeamMember(_Model):
     id: int | None = None
     name: str | None = None
@@ -96,6 +103,7 @@ __all__ = [
     "ProjectDetail",
     "ProjectStatistics",
     "StatusCounts",
+    "Tag",
     "TaskGroupFocus",
     "TaskGroupWithTasks",
     "TeamMember",

@@ -57,6 +57,7 @@ OPERATIONS: dict[str, Callable[[Any], Any]] = {
     "POST /api/v1/tasks": lambda m: m.tasks.create(12, 7, "x"),
     "PATCH /api/v1/tasks/batch": lambda m: m.tasks.update_batch([{"id": 101, "changes": {"task_group_id": 8}}]),
     "GET /api/v1/tasks/my": lambda m: m.tasks.my(),
+    "GET /api/v1/tags": lambda m: m.tags.list(),
     "GET /api/v1/tasks/markdown-help": lambda m: m.tasks.markdown_help(),
     "GET /api/v1/tasks/focus": lambda m: m.tasks.focus(),
     "POST /api/v1/tasks/{taskId}/focus": lambda m: m.tasks.pin_focus(101),
@@ -116,7 +117,7 @@ def matches(template: str, path: str) -> bool:
 
 def test_every_operation_of_the_spec_is_mapped() -> None:
     assert sorted(OPERATIONS) == spec_operations()
-    assert len(OPERATIONS) == 70
+    assert len(OPERATIONS) == 71
 
 
 @pytest.mark.parametrize("operation", sorted(OPERATIONS))

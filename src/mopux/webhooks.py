@@ -48,6 +48,8 @@ class WebhookEventType(StrEnum):
     TASK_UPDATED = "task.updated"
     TASK_MOVED = "task.moved"
     TASK_DELETED = "task.deleted"
+    TASK_TAGGED = "task.tagged"
+    TASK_UNTAGGED = "task.untagged"
     PING = "ping"
 
 
@@ -75,6 +77,7 @@ _WebhookString = Annotated[str, BeforeValidator(_read_string)]
 _WebhookInteger = Annotated[int, BeforeValidator(_read_integer)]
 _OPTIONAL_INTEGER = TypeAdapter(_WebhookInteger | None, config=ConfigDict(strict=True))
 _INTEGER_LIST = TypeAdapter(list[_WebhookInteger], config=ConfigDict(strict=True))
+_STRING_LIST = TypeAdapter(list[str], config=ConfigDict(strict=True))
 
 
 class WebhookActor(BaseModel):
@@ -172,6 +175,28 @@ class WebhookEvent(BaseModel):
             return [] if values is None else _INTEGER_LIST.validate_python(values)
         except ValidationError as exc:
             raise InvalidWebhookPayloadError("Expected a list of integers in webhook.data.assigned_user_ids.") from exc
+
+    @property
+    def added_tags(self) -> list[str]:
+        """Tags added by ``task.tagged``, as they were written."""
+        return self._string_list("added_tags")
+
+    @property
+    def removed_tags(self) -> list[str]:
+        """Tags removed by ``task.untagged``."""
+        return self._string_list("removed_tags")
+
+    @property
+    def tags(self) -> list[str]:
+        """Tags of the task after a ``task.tagged`` or ``task.untagged`` change."""
+        return self._string_list("tags")
+
+    def _string_list(self, field: str) -> list[str]:
+        values = self.data.get(field)
+        try:
+            return [] if values is None else _STRING_LIST.validate_python(values)
+        except ValidationError as exc:
+            raise InvalidWebhookPayloadError(f"Expected a list of strings in webhook.data.{field}.") from exc
 
     @property
     def changes(self) -> dict[str, dict[str, Any]]:
